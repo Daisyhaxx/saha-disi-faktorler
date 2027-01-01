@@ -215,7 +215,7 @@ def build_tables(raw_dir: Path = RAW_DIR) -> dict[str, pd.DataFrame]:
 def save_tables(tables: dict[str, pd.DataFrame], out_dir: Path = PROCESSED_DIR) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, table in tables.items():
-        table.to_csv(out_dir / f"{name}.csv", index=False)
+        table.to_csv(out_dir / f"{name}.csv", index=False, lineterminator="\n")
         logger.info("%s.csv: %s satır, %s sütun", name, *table.shape)
 
 
