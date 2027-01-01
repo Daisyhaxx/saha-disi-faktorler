@@ -221,6 +221,8 @@ def save_tables(tables: dict[str, pd.DataFrame], out_dir: Path = PROCESSED_DIR) 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if not any(RAW_DIR.glob("*/matches/*.json.gz")):
+        raise SystemExit("Ham veri yok. Önce: python -m saha_disi.download_data")
     save_tables(build_tables())
 
 

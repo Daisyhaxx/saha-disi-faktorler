@@ -51,7 +51,7 @@ Bu yüzden **ESPN'in herkese açık ama resmi olmayan API'si** kullanıldı (`si
 | Kaynak | ESPN API (`site.api.espn.com`, resmi olmayan, anahtarsız) |
 | Çekildiği tarih | 28 Ekim 2026 (son yeni yanıt 12.06 UTC'de indi; `data/raw/espn/_last_fetch.json`) |
 | Kapsam | 9 lig × 11 sezon (2015/16–2025/26) |
-| Ham veri | 2.257 JSON yanıtı, gzip'li toplam 56 MB (`data/raw/espn/`) |
+| Ham veri | 2.257 JSON yanıtı, gzip'li toplam 56 MB ([GitHub Release](https://github.com/Daisyhaxx/saha-disi-faktorler/releases/tag/v1.0-data)) |
 | Temiz veri | 4 CSV dosyası, toplam 9 MB (`data/processed/`) |
 
 **Ligler:**
@@ -167,7 +167,7 @@ Gol kralı çıkaran 55 takımın ortalama sırası, gol kralı çıkardıkları
 
 ## Sınırlılıklar
 
-- **Resmi olmayan API:** ESPN API'sinin dokümanı ve yayınlanmış bir kullanım limiti yok, endpoint'ler değişebilir. Ham yanıtlar repoda saklandığı için analiz API'ye bağlı kalmadan tekrar üretilebiliyor.
+- **Resmi olmayan API:** ESPN API'sinin dokümanı ve yayınlanmış bir kullanım limiti yok, endpoint'ler değişebilir. Ham yanıtlar GitHub Release'te saklandığı için analiz API'ye bağlı kalmadan tekrar üretilebiliyor.
 - **Oyuncu istatistiği boşlukları:** ESPN 8 lig-sezonda oyuncu istatistiği hiç tutmamış: Premier League, La Liga ve Primeira Liga 2020/21; Championship, Bundesliga ve Serie A 2018/19; Eredivisie 2019/20; Brasileirão 2019. 2 lig-sezonda ise kadro listesi boş: Ligue 1 2021/22 ve Serie A 2023/24. Bu nedenle:
   - 222 takım-sezon Soru 2'ye alınmadı.
   - 8 lig-sezonun gol kralı, maç detaylarındaki gollerden hesaplandı. Bu yöntem birkaç golü kaçırabiliyor.
@@ -186,12 +186,18 @@ Python 3.12 veya üstü gerekiyor. Sonuçlar Python 3.14 ve `requirements.txt` i
 ```bash
 pip install -c requirements.txt -e ".[dev,notebook]"
 
-python -m saha_disi.clean     # data/raw -> data/processed
 python -m saha_disi.plots     # data/processed -> figures
 pytest                        # testler
 ```
 
-Ham veri repoda hazır olduğu için yeniden toplamak gerekmiyor. Yine de toplamak için:
+Temiz CSV'ler repoda hazır. Temizliği baştan çalıştırmak için önce ham veri arşivi indirilmeli:
+
+```bash
+python -m saha_disi.download_data   # 56 MB, GitHub Release -> data/raw/espn
+python -m saha_disi.clean           # data/raw -> data/processed
+```
+
+Arşiv yerine veriyi ESPN'den toplamak da mümkün:
 
 ```bash
 python -m saha_disi.collect                                       # yalnızca eksik dosyaları indirir
@@ -209,6 +215,7 @@ Testler ayrıştırma, toplama, temizlik ve istatistik kurallarını sentetik ve
 │   ├── config.py               # ligler, sezonlar, klasörler, pandemi penceresi
 │   ├── storage.py              # gzip'li JSON okuma ve yazma
 │   ├── collect.py              # ESPN'den ham veriyi toplar
+│   ├── download_data.py        # ham veri arşivini GitHub Release'ten indirir
 │   ├── parse.py                # ham JSON -> düz tablolar (temizlik kararı vermez)
 │   ├── clean.py                # temizlik kuralları -> CSV
 │   ├── analysis.py             # üç sorunun istatistikleri
@@ -218,7 +225,7 @@ Testler ayrıştırma, toplama, temizlik ve istatistik kurallarını sentetik ve
 │   └── 02_analysis.ipynb       # analiz, grafikler ve yorumlar
 ├── tests/                      # pytest testleri
 ├── data/
-│   ├── raw/espn/               # API'den gelen ham yanıtlar (.json.gz)
+│   ├── raw/espn/               # ham yanıtlar (repoda yok, arşivden indirilir)
 │   └── processed/              # temizlenmiş CSV'ler
 ├── figures/                    # kaydedilen grafikler
 └── pyproject.toml
