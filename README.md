@@ -2,9 +2,18 @@
 
 *API'den Veriye: Seyirci, Kadro Yapısı ve Gol Kralları*
 
-*KOÜ Yazılım Kulübü AI Takımı · Proje 1 (Data & EDA)*
+[![CI](https://github.com/Daisyhaxx/saha-disi-faktorler/actions/workflows/ci.yml/badge.svg)](https://github.com/Daisyhaxx/saha-disi-faktorler/actions/workflows/ci.yml)
+[![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-blue.svg)](LICENSE)
 
-Bu projede 8 Avrupa ve 1 Güney Amerika liginin 2015/16–2025/26 sezonlarına ait verisi ESPN'in API'sinden toplandı, temizlendi ve üç araştırma sorusu için analiz edildi. Hazır bir CSV kullanılmadı. Veri setinin tamamı (yaklaşık 2.250 API yanıtı) bu repoda üretildi.
+> **In English:** An end-to-end data pipeline and statistical analysis of off-pitch factors in football: 9 leagues, 11 seasons (2015/16–2025/26), 36,642 matches collected from ESPN's public API.
+>
+> - **Home advantage** fell by 55% in 4,100 matches played without spectators (0.46 to 0.21 points per match; 95% cluster-bootstrap CI for the drop: 30–81%). It is still about half as large when compared only with post-pandemic matches.
+> - **Squad structure** is weakly related to points per match. Squads with more foreign players do better across clubs (r = 0.19), but the link disappears when each club is compared with itself (r = 0.02).
+> - **Top scorers:** teams finish 2.1 places higher in seasons when they produce the league's top scorer (95% CI 1.2–3.0, 55 teams).
+>
+> These are observational results, not causal estimates. The rest of this README is in Turkish.
+
+Bu projede 8 Avrupa ve 1 Güney Amerika liginin 2015/16–2025/26 sezonlarına ait verisi ESPN'in API'sinden toplandı, temizlendi ve üç araştırma sorusu için analiz edildi. Hazır bir CSV kullanılmadı. Proje, KOÜ Yazılım Kulübü AI Takımı'nda geliştirildi. Veri setinin tamamı (yaklaşık 2.250 API yanıtı) bu repoda üretildi.
 
 ## Problem
 
@@ -36,7 +45,7 @@ Bu yüzden **ESPN'in herkese açık ama resmi olmayan API'si** kullanıldı (`si
 | Kaynak | ESPN API (`site.api.espn.com`, resmi olmayan, anahtarsız) |
 | Çekildiği tarih | 28 Ekim 2026 (son yeni yanıt 12.06 UTC'de indi; `data/raw/espn/_last_fetch.json`) |
 | Kapsam | 9 lig × 11 sezon (2015/16–2025/26) |
-| Ham veri | 2.257 JSON yanıtı, gzip'li toplam 59 MB (`data/raw/espn/`) |
+| Ham veri | 2.257 JSON yanıtı, gzip'li toplam 56 MB (`data/raw/espn/`) |
 | Temiz veri | 4 CSV dosyası, toplam 9 MB (`data/processed/`) |
 
 **Ligler:**
@@ -66,7 +75,7 @@ Sezon numarası başlangıç yılıdır: 2019 = 2019/20. Brasileirão'da sezon t
 
 ## Yöntem
 
-### Toplama (`src/collect.py`)
+### Toplama (`src/saha_disi/collect.py`)
 
 | Veri | Endpoint | İstek birimi |
 |---|---|---|
@@ -78,37 +87,41 @@ Sezon numarası başlangıç yılıdır: 2019 = 2019/20. Brasileirão'da sezon t
 - Her istekte `timeout` ve `raise_for_status` var. İstekler arasında 1 saniye bekleniyor. 429 ve 5xx hatalarında istek artan aralıklarla yeniden deneniyor.
 - Puan tablosu ve kadro yanıtlarında API'nin döndürdüğü sezon, istenen sezonla karşılaştırılıyor. Farklı bir sezon dönerse yanıt diske yazılmıyor, hata olarak raporlanıyor. Böylece yanlış sezonun verisi sonraki çalıştırmalarda analize karışmıyor. Alınamayan kadro ya da maç yılı varsa sezon özeti "tamam" yerine kaç tanesinin eksik olduğunu yazıyor.
 - Ham yanıtlar olduğu gibi, gzip'li olarak kaydediliyor. Script indirilmiş dosyaları atladığı için yeniden çalıştırmak API'ye tekrar istek atmıyor ve yarıda kesilirse kaldığı yerden devam ediyor.
-- Tam toplama 2.233 istekte, yaklaşık 53 dakikada, hatasız tamamlandı.
+- Son toplama 2.233 yeni istekle, yaklaşık 53 dakikada, hatasız tamamlandı. Kalan 24 yanıt daha önceki denemelerden diskte olduğu için yeniden istenmedi (toplam 2.257).
 
-### Temizlik (`notebooks/01_cleaning.ipynb`)
+### Temizlik (`src/saha_disi/clean.py`, gerekçeler `notebooks/01_cleaning.ipynb`)
 
-Rehberdeki kontroller (tekrar eden kayıtlar, veri tipleri, eksik değerler, tutarsız kategoriler, aykırı değerler) her tabloya sırayla uygulandı. Her kararın gerekçesi notebook'ta yazılı. Başlıca kararlar:
+Her tabloda tekrar eden kayıtlar, veri tipleri, eksik değerler, tutarsız kategoriler ve aykırı değerler kontrol edildi. Her kararın gerekçesi notebook'ta yazılı. Başlıca kararlar:
 
 - **Normal sezon:** Play-off ve baraj maçları, ESPN'in sezon tipi alanına göre ayrıldı. Kontrol olarak her lig-sezonda maç sayısının takım × (takım − 1) olduğu doğrulandı.
 - **Tamamlanmamış maçlar:** 206 maç çıkarıldı. Bunların 176'sı iptal edildi (örneğin Ligue 1 ve Eredivisie 2019/20), 3'ü yarıda kaldı. 27'si ise gerçekte oynandığı halde ESPN'de durumu güncellenmemiş maçlar.
-- **Seyirci:** Mart 2020 – Mayıs 2022 arasında seyirci sayısı 0 olan maçlar *seyircisiz* kabul edildi. Bu dönem dışındaki 0'lar eksik veri sayıldı (319 maç, çoğu Brasileirão 2016 ve 2018). Fiziksel olarak imkânsız bir değer (24 bin kişilik stadyumda 146.013 seyirci) silindi.
+- **Seyirci:** Mart 2020 – Mayıs 2022 arasında seyirci sayısı 0 olan maçlar *seyircisiz* kabul edildi. Bu dönem dışındaki 0'lar eksik veri sayıldı (318 maç, çoğu Brasileirão 2016 ve 2018). Fiziksel olarak imkânsız bir değer de (24 bin kişilik stadyumda 146.013 seyirci) silindi. Böylece toplam 319 maçın seyirci sayısı eksik.
 - **Puan:** ESPN'in puan silme (`deductions`) alanı gerçek cezaları göstermediği için atıldı. Resmi puan `points` alanından alındı.
 - **Gol krallığı:** 91 lig-sezonda ESPN'in hazır listesi kullanıldı. Listesi olmayan 8 lig-sezonda gol kralı, maç detaylarındaki gol olaylarından sayıldı. Bu yöntem listesi olan 91 lig-sezonda denendi ve 87'sinde aynı gol kralını buldu.
 - **Kadro:** Kadro, o sezon **en az 1 lig maçına çıkan** oyuncular olarak tanımlandı. Ham kadro listeleri hiç oynamamış gençleri de içeriyor (bir takımda 53 kişiye kadar). Maç sayısı verisi eksik olan takım-sezonlar Soru 2'nin dışında bırakıldı.
 - **Yaş:** Yaş sezon ortasına göre hesaplandı: Avrupa liglerinde sezonun ikinci yılının 1 Ocak'ı, Brasileirão'da 1 Temmuz. 16 yaşından küçük ya da 50 yaşından büyük çıkan yaşlar hatalı doğum tarihi sayıldı.
 - **Yabancı oyuncu:** Yabancılık uyruğa göre belirlendi; uyruk lig ülkesinden farklıysa oyuncu yabancı. İngiliz liglerinde England, Wales, Scotland ve Northern Ireland yerli sayıldı, çünkü hepsi Birleşik Krallık vatandaşı ve Galli kulüpler de bu liglerde oynuyor. Republic of Ireland yabancı sayıldı.
 
-### Analiz (`notebooks/02_analysis.ipynb`)
+### Analiz (`src/saha_disi/analysis.py`, yorumlar `notebooks/02_analysis.ipynb`)
 
 - **Soru 1:**
   - Ev sahibi avantajı, bir maçta ev sahibinin aldığı puan ile deplasman takımının aldığı puan arasındaki fark (3/1/0) olarak ölçüldü ve maç başına ortalaması alındı.
   - Kısmi seyirci için tek bir eşik seçilmedi. Her maçtaki seyirci, ev sahibinin normal dönemdeki ortanca seyircisine oranlandı ve bu doluluk oranı dilimlere ayrıldı.
+  - Seyircisiz maçlar pandemi öncesi ve sonrasıyla ayrı ayrı, lig içinde de karşılaştırıldı. 5 oyuncu değişikliği kuralı pandemiden sonra da sürdüğü için ikinci karşılaştırma bu kuralın etkisini büyük ölçüde ayıklıyor.
 - **Soru 2:**
   - Her ölçü ve maç başına puan, takımın kendi lig-sezonu içinde standartlaştırıldı. Böylece ligler ve sezonlar arasındaki yapısal farklar ayıklandı.
   - Korelasyon her lig için ayrı hesaplandı. İlişkinin şekline lig-sezon içindeki beşte birlik dilimlerle bakıldı. Aynı değere sahip takımlar (örneğin aynı sayıda oyuncu kullananlar) hep aynı dilime konuldu. Eşitlikleri satır sırasına göre bozmak kadro büyüklüğünde takımların %16'sını keyfi olarak başka dilime taşıyor ve uç dilimler arasındaki farkı yaklaşık %20 büyütüyordu.
-- **Soru 3:** Aynı takımın aynı ligdeki gol kralı çıkardığı ve çıkarmadığı sezonlarının ortalama sırası karşılaştırıldı.
-- **Güven aralıkları:** Belirsizlik %95 güven aralıklarıyla gösterildi. Ortalamalarda normal yaklaşım (ortalama ± 1,96 × standart hata), korelasyonlarda Fisher dönüşümü kullanıldı. İkisi de gözlemlerin bağımsız olduğunu varsayıyor. Oysa aynı takımın aynı sezondaki maçları ve aynı takımın farklı sezonları birbirine benziyor. Bu yüzden ana sonuçlar, gözlemleri takım-sezon (Soru 1) ya da takım (Soru 2) kümeleri halinde yeniden örnekleyen küme bootstrap ile de kontrol edildi. Kümeli aralıklar 1,1–1,6 kat daha geniş çıktı. Soru 3'te her takım tek bir gözlem olduğu için bu sorun daha küçük.
+  - Her takım bir de yalnızca kendi diğer sezonlarıyla karşılaştırıldı (takım sabit etkisi). Böylece kulüpler arasındaki kalıcı farklar ayıklandı.
+- **Soru 3:** Aynı takımın aynı ligdeki gol kralı çıkardığı ve çıkarmadığı sezonlarının ortalama sırası karşılaştırıldı. Ligler 18–24 takımlı olduğu için fark bir de lig boyutuna göre yüzdelik sırayla hesaplandı. Güven aralığında t dağılımı, ek olarak Wilcoxon işaretli sıra testi kullanıldı.
+- **Güven aralıkları:** Belirsizlik %95 güven aralıklarıyla gösterildi. Ortalamalarda normal yaklaşım (ortalama ± 1,96 × standart hata), korelasyonlarda Fisher dönüşümü kullanıldı. İkisi de gözlemlerin bağımsız olduğunu varsayıyor. Oysa aynı takımın aynı sezondaki maçları ve aynı takımın farklı sezonları birbirine benziyor. Bu yüzden ana sonuçlar, gözlemleri kümeler halinde yeniden örnekleyen küme bootstrap ile de kontrol edildi (Soru 1'de takım-sezon, takım ve lig-sezon; Soru 2'de takım). Takım-sezon kümeli aralıklar 1,1–1,6 kat daha geniş çıktı, ama ana sonuç hiçbir küme düzeyinde değişmedi. Soru 3'te her takım tek bir gözlem olduğu için bu sorun daha küçük.
 
 ## Bulgular
 
 ### 1. Seyircisiz maçlarda ev sahibi avantajı yarıdan fazla azaldı
 
-Normal dönemde ev sahibi, deplasman takımından maç başına **0,46 puan** fazla topluyor. Seyircisiz oynanan 4.100 maçta bu fark **0,21'e** düştü, yani avantaj %55 azaldı. Ev sahibi galibiyet oranı da %45,1'den %40,5'e indi. Bu düşüşün tamamı seyirciye bağlanamaz: pandemi döneminde 5 oyuncu değişikliği kuralı, sıkışık fikstür ve farklı seyahat koşulları gibi başka şeyler de değişti. Takım-sezon kümeleriyle hesaplanan güven aralığına göre azalma yaklaşık %30 ile %81 arasında; yani düşüş net, ama büyüklüğü belirsiz.
+Normal dönemde ev sahibi, deplasman takımından maç başına **0,46 puan** fazla topluyor. Seyircisiz oynanan 4.100 maçta bu fark **0,21'e** düştü, yani avantaj %55 azaldı. Ev sahibi galibiyet oranı da %45,1'den %40,5'e indi. Takım-sezon kümeleriyle hesaplanan güven aralığına göre azalma yaklaşık %30 ile %81 arasında; yani düşüş net, ama büyüklüğü belirsiz.
+
+Yalnızca pandemi sonrasının seyircili maçlarıyla karşılaştırınca da avantaj yarı yarıya düşük (0,42'ye karşı 0,21). Yani düşüş, pandemiyle gelen ve kalıcı olan 5 oyuncu değişikliği kuralıyla açıklanamıyor. Sıkışık fikstür ve seyahat koşulları gibi pandemiye özgü etkenler ise ayıklanamadığı için düşüşün tamamı seyirciye bağlanamaz.
 
 ![Seyircisiz maçlarda ev sahibi avantajı](figures/q1_seyircisiz_ev_avantaji.png)
 
@@ -128,9 +141,9 @@ Seyircisiz maçlardaki değer (0,18–0,21), normal dönemde sezondan sezona gö
 
 Analize 1.730 takım-sezon girdi.
 
-- **Yabancı oranı:** Yabancı oranı yüksek takımlar lig içinde daha çok puan topluyor (r = 0,19). Bu ilişki 9 ligin 8'inde görülüyor; istisna Portekiz Primeira Liga.
-- **Kadro büyüklüğü:** Daha az oyuncu kullanan takımlar daha başarılı (r = −0,18). Ancak ilişki ters yönlü olabilir: kötü giden takımlar teknik direktör değiştiriyor ve daha çok oyuncu deniyor.
-- **Ortalama yaş:** Ligler genelinde tutarlı bir ilişki yok (r = −0,06). Serie A'da yaşlı kadrolar, Portekiz ve Hollanda'da genç kadrolar daha başarılı.
+- **Yabancı oranı:** Yabancı oranı yüksek takımlar lig içinde daha çok puan topluyor (r = 0,19). Bu ilişki 9 ligin 8'inde görülüyor; istisna Portekiz Primeira Liga. Ancak aynı takımın sezonları kendi içinde karşılaştırılınca ilişki kayboluyor (r = 0,02). Yani yabancı oranından çok kulüpler arasındaki kalıcı farkları, muhtemelen maddi gücü yansıtıyor.
+- **Kadro büyüklüğü:** Daha az oyuncu kullanan takımlar daha başarılı (r = −0,18). Ancak ilişki ters yönlü olabilir: kötü giden takımlar teknik direktör değiştiriyor ve daha çok oyuncu deniyor. Takım içi karşılaştırmada ilişkinin güçlenmesi (r = −0,33) bu açıklamayla uyumlu.
+- **Ortalama yaş:** Ligler genelinde tutarlı bir ilişki yok (r = −0,06). Serie A'da yaşlı kadrolar, Portekiz ve Hollanda'da genç kadrolar daha başarılı. Takım içinde ise zayıf bir pozitif ilişki var (r = 0,15).
 
 ![Dilimlere göre maç başına puan](figures/q2_kadro_dilimler.png)
 
@@ -144,7 +157,7 @@ Gol krallarının %37'si şampiyon takımdan, %77'si ilk dört takımdan çıkı
 
 ![Aynı takımın gol kralı çıkardığı ve çıkarmadığı sezonlar](figures/q3_ayni_takim_karsilastirma.png)
 
-Gol kralı çıkaran 55 takımın ortalama sırası, gol kralı çıkardıkları sezonlarda **4,9**, diğer sezonlarında **7,0**. Fark 2,1 sıra (%95 güven aralığı 1,3–3,0). 55 takımın 41'i gol kralı çıkardığı sezonlarda daha üst sırada bitirmiş. Bu sonuç bir neden-sonuç ilişkisi kurmuyor: takım iyi oynadığı için forveti daha çok gol atıyor olabilir, ya da tersi.
+Gol kralı çıkaran 55 takımın ortalama sırası, gol kralı çıkardıkları sezonlarda **4,9**, diğer sezonlarında **7,0**. Fark 2,1 sıra (%95 güven aralığı 1,2–3,0; Wilcoxon p < 0,001). Lig boyutuna göre düzeltilince de sonuç aynı: tablonun yaklaşık %11'i kadar daha yukarıda. 55 takımın 41'i gol kralı çıkardığı sezonlarda daha üst sırada bitirmiş. Bu sonuç bir neden-sonuç ilişkisi kurmuyor: takım iyi oynadığı için forveti daha çok gol atıyor olabilir, ya da tersi.
 
 ## Sınırlılıklar
 
@@ -153,7 +166,7 @@ Gol kralı çıkaran 55 takımın ortalama sırası, gol kralı çıkardıkları
   - 222 takım-sezon Soru 2'ye alınmadı.
   - 8 lig-sezonun gol kralı, maç detaylarındaki gollerden hesaplandı. Bu yöntem birkaç golü kaçırabiliyor.
 - **Seyirci verisi:** ESPN eksik seyirci verisini de 0 olarak giriyor. Pandemi dönemindeki 0'ların gerçekten seyircisiz maçlar olduğu varsayıldı.
-- **Pandemide değişen başka koşullar:** Pandemi döneminde seyirci dışında başka şeyler de değişti: 5 oyuncu değişikliği kuralı, sıkışık fikstür, farklı seyahat koşulları. Soru 1'deki düşüşün tamamı seyirciye bağlanamaz.
+- **Pandemide değişen başka koşullar:** Pandemi döneminde seyirci dışında başka şeyler de değişti: 5 oyuncu değişikliği kuralı, sıkışık fikstür, farklı seyahat koşulları. Pandemi sonrasıyla yapılan karşılaştırma yalnızca ilkini büyük ölçüde ayıklıyor (Premier League 2020/21'de hâlâ 3 değişiklikle oynandı). Soru 1'deki düşüşün tamamı seyirciye bağlanamaz.
 - **Bağımsızlık varsayımı:** Grafiklerdeki güven aralıkları gözlemleri bağımsız sayıyor, bu yüzden gerçekte olması gerekenden biraz dar. Küme bootstrap kontrolü ana sonuçları değiştirmedi, ama özellikle kısıtlı seyirci gruplarında belirsizliğin büyük olduğunu gösterdi.
 - **Hatalı doğum tarihleri:** Bariz hatalı doğum tarihleri ayıklandı. Makul bir yaşa denk gelen hatalı tarihler ise yakalanamıyor.
 - **Uyruk:** ESPN her oyuncu için tek bir uyruk veriyor; çift vatandaşlar tek uyrukla sayıldı. Yabancı oranı oyuncuların kural statüsünü (home-grown, AB dışı oyuncu kotası) değil, uyruk çeşitliliğini ölçüyor.
@@ -162,37 +175,49 @@ Gol kralı çıkaran 55 takımın ortalama sırası, gol kralı çıkardıkları
 
 ## Çalıştırma
 
-Proje Python 3.14 ile hazırlandı ve test edildi.
+Python 3.12 veya üstü gerekiyor. Sonuçlar Python 3.14 ve `requirements.txt` içindeki sürümlerle üretildi. API anahtarı gerekmiyor.
 
 ```bash
-pip install -r requirements.txt
+pip install -c requirements.txt -e ".[dev,notebook]"
 
-# 1) Ham veriyi topla (isteğe bağlı: data/raw/ repoda hazır)
-python src/collect.py
-#    Var olan dosyalar atlanır. Veriyi sıfırdan çekmek için önce data/raw/espn/ klasörünü silin
-#    (yaklaşık 2.250 istek, 1 saat). Sadece bazı lig ve sezonlar için:
-#    python src/collect.py --leagues eng.1 --seasons 2019 2020
-
-# 2) Notebook'ları sırayla çalıştır (Restart & Run All)
-jupyter notebook notebooks/01_cleaning.ipynb   # data/raw -> data/processed
-jupyter notebook notebooks/02_analysis.ipynb   # data/processed -> figures/
+python -m saha_disi.clean     # data/raw -> data/processed
+python -m saha_disi.plots     # data/processed -> figures
+pytest                        # testler
 ```
 
-API anahtarı gerekmiyor.
+Ham veri repoda hazır olduğu için yeniden toplamak gerekmiyor. Yine de toplamak için:
+
+```bash
+python -m saha_disi.collect                                       # yalnızca eksik dosyaları indirir
+python -m saha_disi.collect --leagues eng.1 --seasons 2019 2020   # bazı lig ve sezonlar
+```
+
+Veriyi sıfırdan çekmek için önce `data/raw/espn/` klasörünü silin (yaklaşık 2.250 istek, 1 saat).
+
+Testler ayrıştırma, toplama, temizlik ve istatistik kurallarını sentetik verilerle, yukarıdaki ana rakamları da repodaki CSV'lerle doğruluyor. GitHub Actions her push ve pull request'te bunları `ruff` ile birlikte çalıştırıyor.
 
 ## Proje yapısı
 
 ```
-├── src/
+├── src/saha_disi/
+│   ├── config.py               # ligler, sezonlar, klasörler, pandemi penceresi
+│   ├── storage.py              # gzip'li JSON okuma ve yazma
 │   ├── collect.py              # ESPN'den ham veriyi toplar
-│   └── parse.py                # ham JSON -> düz tablolar (temizlik kararı vermez)
+│   ├── parse.py                # ham JSON -> düz tablolar (temizlik kararı vermez)
+│   ├── clean.py                # temizlik kuralları -> CSV
+│   ├── analysis.py             # üç sorunun istatistikleri
+│   └── plots.py                # grafikler
+├── notebooks/
+│   ├── 01_cleaning.ipynb       # temizlik kontrolleri ve kararların gerekçeleri
+│   └── 02_analysis.ipynb       # analiz, grafikler ve yorumlar
+├── tests/                      # pytest testleri
 ├── data/
 │   ├── raw/espn/               # API'den gelen ham yanıtlar (.json.gz)
 │   └── processed/              # temizlenmiş CSV'ler
-├── notebooks/
-│   ├── 01_cleaning.ipynb       # temizlik kontrolleri ve kararları
-│   └── 02_analysis.ipynb       # keşifsel analiz ve grafikler
 ├── figures/                    # kaydedilen grafikler
-├── requirements.txt
-└── README.md
+└── pyproject.toml
 ```
+
+## Lisans
+
+Kod [MIT lisansı](LICENSE) ile paylaşılıyor. Lisans `data/` altındaki ESPN kaynaklı veriyi kapsamıyor; verinin hakları kaynağına ait.
