@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "saha-disi-faktorler"
+version = "1.0.0"
+description = "ESPN verisiyle futbolda saha dışı faktörler: seyirci, kadro yapısı ve gol kralları"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = [
+    "requests>=2.32,<3",
+    "pandas>=2.2,<3",
+    "numpy>=2.0,<3",
+    "scipy>=1.14,<2",
+    "matplotlib>=3.8,<4",
+]
+
+[project.optional-dependencies]
+notebook = ["jupyter>=1.1,<2"]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/saha_disi"]
+
+[tool.ruff]
+line-length = 110
+extend-exclude = ["*.ipynb"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

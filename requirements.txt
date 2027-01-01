@@ -1,5 +1,9 @@
-requests>=2.32
-pandas>=2.2
-numpy>=2.0
-matplotlib>=3.8
-jupyter
+# Sonuçların üretildiği ve test edildiği sürümler. Kurulum: pip install -c requirements.txt -e ".[dev,notebook]"
+jupyter==1.1.1
+matplotlib==3.11.2
+numpy==2.5.4
+pandas==2.3.3
+pytest==9.2.0
+requests==2.34.2
+ruff==0.17.8
+scipy==1.18.1
